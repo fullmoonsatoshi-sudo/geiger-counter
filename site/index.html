@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>位置連動ガイガーカウンター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field instrument, plain and exact, a little playful
+   IDEA: a yellow survey meter with an analog dial, beside the official monitoring-post map
+   PICTURE: the meter itself (dial + digital reading), then a live dose map you can tap or walk across
+   COLOUR and TYPE: safety yellow housing, near-black panel, red needle; Chakra Petch for readings, Noto Sans JP text
+   LAYOUT: meter first, map below; side by side above 900px */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1e8,#121212);--ink:light-dark(#151515,#ece9e0);--mut:light-dark(#5d5a52,#a8a49a);--card:light-dark(#fff,#1c1c1c);--line:light-dark(#d9d4c5,#333);--yel:#f2c200;--pan:#161616;--red:#e2231a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1{font:700 clamp(26px,4vw,38px)/1.1 "Chakra Petch","Noto Sans JP",sans-serif;margin:0 0 4px;text-wrap:balance}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,40px) max(4vw,14px)}
+.sub{color:var(--mut);margin:0 0 18px;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,420px) minmax(0,1fr)}}
+.dev{background:var(--yel);border-radius:28px;padding:18px;box-shadow:0 14px 30px -12px #0006,inset 0 -6px 0 #0002,inset 0 3px 0 #fff6}
+.dev .brand{display:flex;justify-content:space-between;align-items:center;font:700 13px "Chakra Petch",sans-serif;color:#141414;padding:0 6px 10px}
+.trefoil{width:22px;height:22px}
+.pan{background:var(--pan);border-radius:18px;padding:16px;color:#eee}
+.dial{width:100%;height:auto;display:block}
+.lcd{background:#9fb38a;color:#13200c;border-radius:10px;padding:10px 14px;margin-top:10px;box-shadow:inset 0 2px 6px #0007;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.big{font:700 clamp(40px,10vw,54px)/1 "Chakra Petch",monospace;letter-spacing:.02em}
+.unit{font:700 15px "Chakra Petch",sans-serif}
+.cpm{font:500 15px "Chakra Petch",sans-serif;white-space:nowrap}
+.where{margin-top:12px;font-size:14px;color:#cfcfcf;min-height:3em}
+.where b{color:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{font:700 15px "Noto Sans JP",sans-serif;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#262626;color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.on{background:var(--red)}
+.light button{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.light button.on{background:var(--ink);color:var(--bg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.maphd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.maphd h2{font:700 18px "Noto Sans JP",sans-serif;margin:0}
+.fig{position:relative;height:clamp(340px,62vh,620px);border-radius:12px;overflow:hidden;background:light-dark(#dfe9ee,#0d1a22);touch-action:none;cursor:crosshair}
+.fig canvas,.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);margin-top:10px;flex-wrap:wrap}
+.ramp{height:10px;width:160px;border-radius:5px}
+.tip{position:absolute;pointer-events:none;background:#111e;color:#fff;font-size:13px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none}
+.note{font-size:14px;color:var(--mut);margin-top:22px;max-width:70ch}
+.note p{margin:.4em 0}
+.status{font-size:13px;color:#bbb;margin-top:8px}
+body.banner{padding-bottom:var(--bh,64px)}
+@media(prefers-reduced-motion:reduce){.needle{transition:none}}
+</style></head><body>
+<div class="wrap">
+<h1>位置連動ガイガーカウンター</h1>
+<p class="sub">全国約5,000か所のモニタリングポストの値から、今いる場所の空間線量率を距離で補間して表示します。近い観測地点ほど強く効くので、移動すると値がなめらかに変わります。</p>
+<div class="grid">
+<section class="dev" aria-label="計測器">
+ <div class="brand"><span>SURVEY METER</span><svg class="trefoil" viewBox="-12 -12 24 24"><circle r="11.5" fill="#141414"/><g fill="#f2c200"><circle r="2.2"/><path id="bl" d="M3.2-5.5 A6.4 6.4 0 0 1 6.4 0 L 10 0 A10 10 0 0 0 5-8.7Z"/><use href="#bl" transform="rotate(120)"/><use href="#bl" transform="rotate(240)"/></g></svg></div>
+ <div class="pan">
+  <svg class="dial" id="dial" viewBox="0 0 300 170" role="img" aria-label="線量率メーター"></svg>
+  <div class="lcd"><div><span class="big" id="val">--.---</span> <span class="unit">μSv/h</span></div><span class="cpm" id="cpm">約 -- CPM</span></div>
+  <div class="where" id="where">地図をタップするか、下のボタンで位置を選んでください。</div>
+  <div class="btns">
+   <button id="gps">GPSで測る</button>
+   <button id="snd">音 OFF</button>
+   <button id="demo1">デモ:新宿→熊谷</button>
+   <button id="demo2">デモ:福島市→飯舘村</button>
+   <button id="noads" hidden>広告を見て24時間広告なし</button>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="status" id="dtime"></div>
+  <div class="status" id="adst"></div>
+ </div>
+</section>
+<section class="card light">
+ <div class="maphd"><h2>線量率マップ</h2>
+  <div class="btns" style="margin:0"><button data-r="all">全国</button><button data-r="kanto" class="on">関東</button><button data-r="kansai">関西</button><button data-r="tohoku">東北</button><button data-r="fukushima">福島</button></div></div>
+ <div class="fig" id="fig"><canvas id="cv"></canvas><svg id="ov"></svg><div class="tip" id="tip"></div></div>
+ <div class="legend"><span>0.02</span><span class="ramp" id="ramp"></span><span>0.10 μSv/h 以上</span><span>・点は観測地点。タップで位置を指定、ドラッグで移動、ホイールで拡大</span></div>
+</section>
+</div>
+<div class="note">
+<p><b>データ</b>:原子力規制委員会「放射線モニタリング情報共有・公表システム(RAMIS)」の空間線量率。全国のモニタリングポストやリアルタイム線量計など約5,000か所の値を使います。公開サイト版では15分ごとに最新値を取り込み、開いている間も10分ごとに読み直します。取り込めないときは保存データ(2026年12月7日 午前7時10分ごろ、約10km四方ごとの代表値)を使います。2日以上更新のない地点は除いています。</p>
+<p><b>計算</b>:半径120km以内の近い順8地点を、距離の2乗に反比例する重みで平均(逆距離加重法)。観測地点から離れた場所や海上では誤差が大きくなります。</p>
+<p><b>単位</b>:空間線量率は μSv/h(機器によっては μGy/h、ガンマ線ではほぼ同じ数字)として表示しています。CPMは一般的なガイガー管で 1 μSv/h ≈ 150 CPM とした目安です。値が大きいときはメーターの目盛りが自動で切り替わります。</p>
+<p>出典:原子力規制委員会 <a href="https://www.ramis.nra.go.jp/">放射線モニタリング情報共有・公表システム</a> の測定値をもとに加工して作成</p>
+<p><a href="https://sites.google.com/view/geiger-counter-privacy">プライバシーポリシー</a>・表示される値は近くの観測地点からの推定値で、その場所の実測値ではありません。</p>
+</div>
+</div>
+<script>
+{
+const PREF=',北海道,青森県,岩手県,宮城県,秋田県,山形県,福島県,茨城県,栃木県,群馬県,埼玉県,千葉県,東京都,神奈川県,新潟県,富山県,石川県,福井県,山梨県,長野県,岐阜県,静岡県,愛知県,三重県,滋賀県,京都府,大阪府,兵庫県,奈良県,和歌山県,鳥取県,島根県,岡山県,広島県,山口県,徳島県,香川県,愛媛県,高知県,福岡県,佐賀県,長崎県,熊本県,大分県,宮崎県,鹿児島県,沖縄県'.split(',');
+const mk=a=>a.map(([la,lo,v,pc,n])=>({la,lo,v,p:pc?PREF[pc]||'':'',n:n||''}));
+let D=mk([[37.495,140.706,0.12],[37.648,140.972,0.098],[35.192,132.51,0.032],[35.987,139.984,0.071],[43.197,141.766,0.039],[43.083,141.333,0.032],[40.808,140.44,0.033],[41.82,140.753,0.028],[42.929,143.209,0.033],[40.512,141.489,0.024],[40.613,141.206,0.022],[42.982,144.403,0.027],[45.398,141.7,0.036],[44.026,144.262,0.032],[43.807,142.439,0.039],[40.603,140.463,0.031],[42.321,140.973,0.025],[41.191,141.019,0.04],[38.684,141.198,0.034],[38.088,140.704,0.028],[40.391,141.266,0.022],[38.278,140.906,0.037],[38.739,141.019,0.043],[37.779,140.426,0.085],[37.354,140.393,0.093],[38.903,141.554,0.031],[37.197,140.265,0.088],[37.22,139.801,0.071],[38.555,141.016,0.039],[40.648,139.928,0.043],[41.043,140.632,0.028],[37.518,139.93,0.081],[36.74,140.705,0.07],[39.74,141.135,0.034],[37.487,140.545,0.1],[37.649,140.555,0.104],[37.805,140.543,0.083],[35.898,140.213,0.056],[37.041,140.87,0.078],[37.642,140.418,0.087],[36.305,140.409,0.063],[39.72,140.126,0.034],[40.209,140.034,0.041],[35.967,140.645,0.062],[40.83,140.792,0.027],[40.269,141.295,0.024],[39.451,140.48,0.041],[39.265,141.846,0.041],[39.386,140.033,0.041],[40.197,140.79,0.031],[39.39,141.116,0.03],[40.192,141.763,0.046],[39.144,141.14,0.038],[36.277,139.904,0.051],[38.062,139.743,0.053],[36.017,140.257,0.068],[36.46,139.055,0.048],[37.926,140.118,0.054],[36.754,140.419,0.074],[39.156,140.487,0.04],[36.317,139.368,0.07],[38.752,140.308,0.039],[38.801,139.849,0.05],[36.619,139.971,0.052],[38.422,140.389,0.037],[36.264,138.88,0.064],[38.252,140.336,0.047],[35.813,139.82,0.072],[35.992,139.081,0.057],[35.854,140.107,0.057],[35.842,139.394,0.056],[36.143,139.396,0.066],[36.693,139.104,0.052],[35.859,139.648,0.051],[35.434,140.286,0.053],[36.621,138.59,0.042],[35.75,139.954,0.052],[35.526,140.069,0.033],[36.085,139.56,0.07],[35.607,139.34,0.043],[35.022,139.88,0.062],[35.544,139.759,0.038],[36.695,137.212,0.077],[35.666,139.532,0.042],[35.9,139.964,0.057],[35.847,140.602,0.074],[36.672,136.795,0.069],[36.701,137.1,0.066],[35.707,139.698,0.049],[36.638,136.958,0.072],[36.733,137.022,0.062],[36.43,136.532,0.038],[35.82,138.369,0.05],[36.236,137.943,0.064],[34.711,137.734,0.031],[34.69,137.867,0.043],[35.63,139.108,0.032],[35.514,137.829,0.056],[36.337,138.562,0.038],[36.034,138.107,0.061],[36.508,137.862,0.076],[36.836,138.359,0.043],[35.48,138.801,0.023],[35.672,138.55,0.052],[36.636,138.179,0.038],[35.284,138.457,0.053],[35.095,139.069,0.036],[34.954,137.165,0.078],[34.754,137.402,0.054],[35.108,138.856,0.035],[34.93,138.332,0.042],[35.096,137.57,0.05],[34.972,138.949,0.035],[35.203,136.926,0.077],[34.992,136.485,0.047],[34.826,138.272,0.05],[34.75,136.144,0.071],[34.683,138.95,0.039],[35.376,136.808,0.064],[34.531,135.962,0.056],[34.668,135.835,0.062],[34.348,134.89,0.064],[34.502,135.738,0.054],[34.376,135.786,0.063],[34.064,136.175,0.079],[34.822,134.693,0.08],[35.551,134.821,0.057],[34.312,135.601,0.051],[34.724,135.415,0.074],[34.48,136.713,0.049],[35.13,135.082,0.052],[34.649,135.132,0.105],[34.215,135.163,0.069],[34.894,132.439,0.051],[35.275,133.051,0.096],[34.356,132.343,0.078],[34.897,132.072,0.054],[33.727,134.532,0.05],[34.425,132.743,0.075],[34.805,132.86,0.075],[33.719,135.989,0.073],[34.38,132.468,0.048],[33.735,135.394,0.059],[35.012,132.222,0.056],[34.398,133.174,0.055],[34.07,134.561,0.04],[35.397,139.388,0.042],[35.513,139.663,0.055],[34.173,134.614,0.052],[35.314,139.147,0.023],[38.219,139.468,0.057],[35.269,139.664,0.038],[34.301,133.805,0.053],[34.35,134.075,0.051],[34.027,133.798,0.055],[34.289,134.248,0.072],[34.127,133.659,0.052],[35.965,136.189,0.08],[37.294,136.918,0.031],[35.992,136.062,0.07],[37.678,139.451,0.07],[36.021,136.494,0.048],[37.938,139.341,0.059],[37.198,138.297,0.054],[37.045,137.879,0.052],[37.057,138.869,0.05],[37.846,138.943,0.045],[37.498,138.884,0.04],[36.346,136.427,0.046],[36.092,136.299,0.038],[33.529,133.911,0.038],[35.449,137.434,0.074],[36.214,136.193,0.058],[35.371,136.672,0.059],[35.873,136.193,0.06],[35.874,136.324,0.08],[35.763,136.951,0.068],[35.531,136.9,0.063],[35.114,136.206,0.052],[34.965,136.165,0.084],[33.499,133.293,0.038],[35.259,136.25,0.049],[35.128,135.917,0.06],[35.885,137.207,0.088],[32.98,132.905,0.052],[35.527,136.19,0.08],[33.563,133.532,0.024],[34.999,135.93,0.075],[33.754,133.578,0.036],[35.382,136.024,0.054],[34.795,135.599,0.065],[35.104,135.482,0.044],[34.976,135.756,0.068],[35.267,135.606,0.06],[35.567,135.2,0.06],[34.738,135.826,0.052],[35.31,135.29,0.04],[34.663,135.576,0.061],[35.394,135.301,0.06],[35.378,136.286,0.041],[35.256,135.795,0.07],[35.377,133.302,0.068],[35.505,134.237,0.058],[34.99,133.454,0.053],[34.502,135.594,0.063],[35.506,133.634,0.064],[35.056,134.039,0.057],[35.48,133.459,0.052],[35.242,133.444,0.058],[34.393,135.337,0.046],[34.589,133.868,0.047],[34.507,133.508,0.074],[35.493,133.885,0.073],[34.024,133.036,0.069],[33.512,130.5,0.077],[33.804,132.818,0.075],[33.911,133.245,0.069],[34.153,131.434,0.074],[34.409,131.396,0.062],[33.447,132.45,0.04],[34.098,132.078,0.05],[33.574,130.164,0.05],[33.222,132.573,0.033],[33.905,132.294,0.053],[34.798,134.149,0.064],[34.031,131.007,0.047],[33.607,130.418,0.057],[33.343,130.522,0.035],[33.163,130.043,0.054],[33.728,130.981,0.045],[32.939,129.978,0.031],[33.273,130.273,0.053],[33.648,130.69,0.038],[32.789,130.375,0.044],[33.857,130.716,0.059],[33.451,130.05,0.072],[33.336,129.628,0.046],[32.807,129.85,0.037],[33.328,130.043,0.082],[33.557,131.733,0.038],[32.987,130.433,0.028],[33.326,130.941,0.038],[33.741,129.733,0.051],[33.158,131.613,0.048],[33.245,131.874,0.044],[32.46,130.196,0.043],[32.967,131.88,0.049],[32.791,130.742,0.033],[33.308,129.746,0.059],[32.666,130.653,0.025],[32.204,130.374,0.036],[32.51,130.604,0.038],[30.735,130.997,0.026],[31.833,131.416,0.026],[31.742,131.078,0.041],[24.34,124.187,0.015],[31.419,130.324,0.036],[26.309,127.907,0.021],[31.779,130.764,0.045],[31.981,130.998,0.048],[28.376,129.493,0.04],[26.594,127.988,0.025],[26.212,127.681,0.041],[31.64,130.512,0.076],[31.398,130.855,0.03],[36.457,140.397,0.068],[35.366,136.467,0.072],[35.345,137.127,0.064],[36.144,137.242,0.076],[37.052,136.792,0.046],[35.691,135.968,0.057],[35.694,136.035,0.06],[35.526,133.052,0.042],[35.414,133.049,0.063],[35.401,132.897,0.054],[35.493,132.907,0.054],[35.403,133.198,0.066],[35.406,132.771,0.06],[33.729,132.139,0.031],[37.498,140.983,0.199],[33.463,129.886,0.064],[33.556,129.892,0.068],[33.437,129.767,0.05],[33.571,129.762,0.068],[33.293,129.902,0.08],[37.36,140.994,0.172],[35.311,133.944,0.06],[35.566,135.902,0.055],[35.615,136.359,0.111],[36.894,136.934,0.046],[35.521,135.462,0.041],[35.424,135.435,0.052],[35.665,135.264,0.06],[34.66,138.155,0.043],[34.779,138.001,0.046],[34.688,137.993,0.046],[34.762,137.883,0.048],[34.814,138.15,0.057],[35.416,135.203,0.05],[35.412,135.591,0.041],[35.279,135.443,0.079],[35.52,135.29,0.08],[37.183,136.698,0.046],[37.198,136.938,0.036],[37.196,136.803,0.037],[37.038,136.938,0.045],[36.896,136.809,0.045],[37.293,136.771,0.045],[36.803,136.751,0.052],[35.503,135.61,0.031],[35.501,135.75,0.044],[33.468,132.311,0.023],[33.566,132.466,0.044],[33.584,132.58,0.048],[35.422,135.752,0.07],[33.367,132.044,0.025],[33.323,132.459,0.05],[33.341,132.569,0.06],[33.408,132.163,0.044],[33.455,132.582,0.076],[37.216,140.983,0.084],[35.857,136.051,0.05],[35.42,135.893,0.053],[35.723,136.183,0.051],[35.569,136.063,0.081],[37.189,140.854,0.068],[37.512,140.824,0.452],[37.206,140.708,0.067],[37.067,140.96,0.08],[37.353,140.837,0.105],[37.649,140.875,0.197],[35.97,135.97,0.046],[37.646,140.701,0.18],[37.363,140.687,0.078],[31.671,130.355,0.064],[31.815,130.213,0.072],[31.964,130.233,0.06],[31.949,130.454,0.062],[31.833,129.896,0.056],[31.803,130.344,0.058],[31.937,130.35,0.06],[31.807,130.47,0.06],[32.055,130.34,0.062],[32.065,130.224,0.054],[37.128,137.046,0.035],[37.026,137.049,0.051],[37.354,138.598,0.037],[37.462,138.634,0.034],[37.313,138.456,0.035],[37.352,138.766,0.04],[37.483,138.76,0.037],[37.208,138.755,0.039],[37.208,138.601,0.034],[37.637,138.858,0.042],[37.365,138.864,0.042],[37.622,138.783,0.044],[36.449,140.553,0.061],[36.293,140.545,0.063],[36.608,140.656,0.058],[36.589,140.535,0.064],[36.704,140.534,0.06],[36.215,140.471,0.058],[36.59,140.404,0.071],[36.194,140.529,0.063],[36.443,140.293,0.075],[42.794,140.56,0.02],[42.867,140.396,0.039],[43.012,140.545,0.034],[33.433,129.556,0.057],[38.398,141.47,0.056],[38.404,141.17,0.058],[38.438,141.293,0.059],[38.513,141.536,0.062],[38.528,141.208,0.05],[38.544,141.285,0.062],[38.648,141.454,0.058],[38.544,141.461,0.055],[37.638,139.827,0.084],[37.22,139.529,0.095],[40.955,141.332,0.02],[41.075,141.259,0.03],[41.264,141.166,0.023],[41.095,141.383,0.02],[41.352,141.317,0.036],[41.263,141.391,0.036],[40.784,141.365,0.021],[40.924,141.199,0.033],[43.215,140.716,0.03],[42.934,140.803,0.023],[42.8,140.687,0.04],[43.046,140.711,0.031],[43.181,140.375,0.05],[43.177,140.823,0.035],[42.889,140.71,0.03],[43.066,140.828,0.06],[43.322,140.539,0.05],[41.259,141.28,0.038],[40.865,141.219,0.02],[41.369,141.185,0.04],[36.935,137.496,0.053],[36.932,140.84,0.068],[35.491,136.568,0.064],[36.925,140.735,0.072],[37.512,139.82,0.085],[37.354,140.271,0.097],[37.354,140.553,0.084],[37.085,140.239,0.087],[37.369,140.114,0.07],[37.646,140.107,0.083],[37.197,140.397,0.079],[35.48,132.791,0.042],[33.481,130.147,0.068],[36.567,140.275,0.07],[36.356,140.302,0.082],[43.099,140.462,0.05],[42.936,140.533,0.05],[43.209,140.559,0.06],[43.322,140.397,0.05],[35.953,136.279,0.1],[43.281,140.642,0.05],[35.535,133.167,0.054],[35.558,133.302,0.024],[35.316,132.789,0.059],[35.293,132.904,0.059],[35.298,133.171,0.077],[33.571,130.072,0.068],[35.461,136.236,0.06],[42.772,140.449,0.05],[42.827,140.308,0.03],[41.381,141.431,0.038],[33.439,129.524,0.05],[31.777,129.79,0.08],[31.67,129.72,0.07],[37.055,140.399,0.093],[37.804,140.888,0.084],[37.786,140.96,0.096],[37.784,140.689,0.09],[37.501,140.4,0.101],[37.172,140.113,0.089],[33.726,129.649,0.06],[37.887,140.573,0.074],[37.896,140.654,0.088],[37.314,139.957,0.067],[37.222,139.988,0.061],[37.934,140.849,0.081],[38.678,141.531,0.06],[38.633,141.353,0.057],[38.289,141.466,0.065],[37.12,140.144,0.087],[38.3,141.526,0.051],[37.64,139.901,0.091],[37.625,139.654,0.079],[37.346,139.344,0.088],[37.078,139.507,0.085],[37.17,139.681,0.07],[37.054,140.542,0.077],[37.627,140.235,0.073],[37.54,140.111,0.077],[37.093,139.641,0.051],[37.487,139.655,0.081],[37.381,139.642,0.057],[37.371,139.473,0.086],[37.469,139.537,0.082],[36.899,140.418,0.089],[36.917,140.532,0.078],[37.187,140.551,0.076],[37.491,140.28,0.081],[37.047,140.72,0.062],[36.965,140.948,0.075],[33.225,132.364,0.06],[37.965,140.444,0.057],[33.132,129.716,0.027],[38.597,140.389,0.028],[38.304,141.013,0.03],[36.44,139.909,0.033],[36.821,140.103,0.037],[36.161,139.915,0.06],[38.357,140.279,0.03],[36.133,139.765,0.045],[38.549,140.85,0.023],[36.178,140.261,0.066],[37.086,139.728,0.03],[36.587,139.184,0.044],[36.74,139.495,0.047],[37.843,138.314,0.04],[38.288,140.262,0.03],[34.891,138.151,0.069],[36.938,137.026,0.048],[36.527,136.706,0.045],[37.23,138.449,0.038],[37.249,138.878,0.042],[37.683,139.049,0.052],[37.974,139.274,0.039],[37.025,138.254,0.038],[38.468,139.255,0.045],[37.547,139.005,0.042],[37.024,139.389,0.066],[37.335,139.86,0.042],[37.727,140.063,0.049],[35.971,140.094,0.056],[36.362,140.112,0.06],[35.889,140.665,0.052],[35.974,140.507,0.066],[36.084,140.076,0.056],[38.435,140.888,0.026],[38.378,141.016,0.033],[38.103,140.871,0.035],[38.178,140.644,0.031],[36.465,139.319,0.053],[36.312,139.196,0.05],[36.158,139.058,0.056],[36.401,138.971,0.055],[36.245,139.543,0.053],[36.583,138.794,0.04],[36.147,138.784,0.065],[36.838,139.246,0.05],[36.314,138.791,0.056],[36.455,139.779,0.058],[36.517,138.531,0.028],[36.621,138.943,0.03],[36.782,138.969,0.061],[36.585,140.104,0.053],[36.234,139.739,0.054],[36.468,140.094,0.055],[36.316,139.665,0.046],[36.754,139.963,0.059],[36.564,139.746,0.051],[36.945,139.896,0.063],[38.148,140.267,0.035],[38.759,140.518,0.033],[38.055,140.148,0.041],[38.004,140.189,0.042],[36.768,139.786,0.054],[38.045,139.988,0.055],[37.014,138.653,0.032],[37.744,139.182,0.044],[36.934,138.817,0.036],[38.09,139.565,0.052],[38.06,139.411,0.053],[34.707,129.438,0.035],[24.448,122.945,0.019]]);
+let dataTime='2026-12-07 07:10(保存データ・約10km四方の代表値)';
+const CAP=window.Capacitor,NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform());
+const DATA_URL=NATIVE?'https://fullmoonsatoshi-sudo.github.io/geiger-counter/data.json':'data.json';
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function useData(j){D=mk(j.stations);dataTime=j.updated.replace('T',' ').slice(0,16)+(j.live?'':'(保存データ)')}
+try{const c=JSON.parse(store.get('gc-data')||'null');if(c&&c.stations&&c.stations.length>=300)useData(c)}catch(e){}
+async function loadLive(){try{const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(!j.stations||j.stations.length<300)throw 0;store.set('gc-data',JSON.stringify(j));useData(j);drawHeat();if(pos)setPos(pos[0],pos[1],posLabel)}catch(e){}document.getElementById('dtime').textContent=`データ時刻:${dataTime}(${D.length}地点)`}
+const R=6371,rad=Math.PI/180;
+const dist=(a,b,c,d)=>{const x=Math.sin((c-a)*rad/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin((d-b)*rad/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function est(la,lo){
+ const arr=D.map(s=>({s,d:dist(la,lo,s.la,s.lo)})).sort((a,b)=>a.d-b.d);
+ const near=arr.filter(x=>x.d<=120).slice(0,8);
+ if(!near.length)return{v:arr[0].s.v,near:arr[0],far:true};
+ if(near[0].d<0.05)return{v:near[0].s.v,near:near[0]};
+ let w=0,t=0;for(const x of near){const k=1/(x.d*x.d);w+=k;t+=k*x.s.v}
+ return{v:t/w,near:near[0]};
+}
+// colour ramp
+const stops=[[0.02,[255,247,196]],[0.04,[253,190,90]],[0.06,[236,112,62]],[0.08,[205,40,70]],[0.10,[120,10,90]]];
+function col(v){if(v<=stops[0][0])return stops[0][1];for(let i=1;i<stops.length;i++){if(v<=stops[i][0]){const[a,ca]=stops[i-1],[b,cb]=stops[i],t=(v-a)/(b-a);return ca.map((c,j)=>Math.round(c+(cb[j]-c)*t))}}return stops[stops.length-1][1]}
+document.getElementById('ramp').style.background='linear-gradient(90deg,'+stops.map(s=>'rgb('+s[1]+')').join(',')+')';
+// map view
+const fig=document.getElementById('fig'),cv=document.getElementById('cv'),ov=document.getElementById('ov'),tip=document.getElementById('tip');
+const regions={all:[24,46,123,146],kanto:[34.9,36.9,138.6,141],kansai:[33.9,35.7,134.3,136.6],tohoku:[36.8,41.6,139,142.2],fukushima:[37.3,37.95,140.3,141.1]};
+let view={cla:35.85,clo:139.75,span:2.3}; // span = degrees of latitude visible
+function setRegion(k){const[a,b,c,d]=regions[k];view.cla=(a+b)/2;view.clo=(c+d)/2;const W=fig.clientWidth,H=fig.clientHeight,k2=Math.cos(view.cla*rad);view.span=Math.max(b-a,(d-c)*k2*H/W)*1.05;draw()}
+function proj(la,lo){const W=fig.clientWidth,H=fig.clientHeight,s=H/view.span,k=Math.cos(view.cla*rad);return[W/2+(lo-view.clo)*k*s,H/2-(la-view.cla)*s]}
+function unproj(x,y){const W=fig.clientWidth,H=fig.clientHeight,s=H/view.span,k=Math.cos(view.cla*rad);return[view.cla-(y-H/2)/s,view.clo+(x-W/2)/(k*s)]}
+let pos=null,trail=[];
+function draw(){drawHeat();drawOv()}
+function drawHeat(){
+ const W=fig.clientWidth,H=fig.clientHeight;if(!W)return;
+ const cell=W<500?6:5,cw=Math.ceil(W/cell),ch=Math.ceil(H/cell);
+ cv.width=cw;cv.height=ch;const ctx=cv.getContext('2d'),img=ctx.createImageData(cw,ch);
+ const [la0,lo0]=unproj(0,0),[la1,lo1]=unproj(W,H),pad=1.2;
+ const pts=D.filter(s=>s.la<la0+pad&&s.la>la1-pad&&s.lo>lo0-pad&&s.lo<lo1+pad);
+ const kx=Math.cos(view.cla*rad)*111,ky=111;
+ for(let j=0;j<ch;j++){const la=la0+(la1-la0)*(j+.5)/ch;for(let i=0;i<cw;i++){const lo=lo0+(lo1-lo0)*(i+.5)/cw;
+  let w=0,t=0,md=1e9;for(const s of pts){const dx=(s.lo-lo)*kx,dy=(s.la-la)*ky,d2=dx*dx+dy*dy;if(d2<md)md=d2;if(d2<14400){const k=1/(d2+1);w+=k;t+=k*s.v}}
+  const o=(j*cw+i)*4;if(!w){img.data[o+3]=0;continue}
+  const c=col(t/w),a=Math.max(0,Math.min(1,1.25-Math.sqrt(md)/40));img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=Math.round(a*215)}}
+ ctx.putImageData(img,0,0);
+}
+function drawOv(){
+ const W=fig.clientWidth,H=fig.clientHeight;if(!W)return;
+ ov.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ let h='';
+ if(trail.length>1)h+=`<polyline points="${trail.map(p=>proj(p[0],p[1]).join(',')).join(' ')}" fill="none" stroke="#141414" stroke-width="2" stroke-dasharray="5 4" opacity=".6"/>`;
+ for(let i=0;i<D.length;i++){const s=D[i],[x,y]=proj(s.la,s.lo);if(x<-10||y<-10||x>W+10||y>H+10)continue;h+=`<circle data-i="${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${view.span<6?5:3}" fill="rgb(${col(s.v)})" stroke="#141414" stroke-width="1.2"/>`}
+ if(pos){const[x,y]=proj(pos[0],pos[1]);h+=`<circle cx="${x}" cy="${y}" r="16" fill="#e2231a" opacity=".2"/><circle cx="${x}" cy="${y}" r="7" fill="#e2231a" stroke="#fff" stroke-width="2.5"/>`}
+ ov.innerHTML=h;
+}
+new ResizeObserver(()=>draw()).observe(fig);
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=e=>{document.querySelectorAll('[data-r]').forEach(x=>x.classList.toggle('on',x===b));setRegion(b.dataset.r);});
+// pan / zoom / tap
+let drag=null;
+fig.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,cla:view.cla,clo:view.clo,moved:false};fig.setPointerCapture(e.pointerId)});
+fig.addEventListener('pointermove',e=>{
+ const r=fig.getBoundingClientRect();
+ if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;if(drag.moved){const s=fig.clientHeight/view.span;view.cla=drag.cla+dy/s;view.clo=drag.clo-dx/(s*Math.cos(view.cla*rad));draw()}return}
+ const c=e.target.closest&&e.target.closest('circle[data-i]');
+ if(c){const s=D[+c.dataset.i];tip.textContent=`${s.p} ${s.n||'観測データ'}  ${s.v} μSv/h`;tip.style.display='block';tip.style.left=Math.min(e.clientX-r.left+12,r.width-200)+'px';tip.style.top=(e.clientY-r.top+12)+'px'}else tip.style.display='none';
+});
+fig.addEventListener('pointerup',e=>{if(drag&&!drag.moved){const r=fig.getBoundingClientRect();stopAll();const p=unproj(e.clientX-r.left,e.clientY-r.top);trail=[];setPos(p[0],p[1],'地図で指定した地点')}drag=null});
+fig.addEventListener('wheel',e=>{e.preventDefault();const r=fig.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,[la,lo]=unproj(x,y),f=e.deltaY>0?1.2:1/1.2;view.span=Math.min(30,Math.max(.15,view.span*f));const[la2,lo2]=unproj(x,y);view.cla+=la-la2;view.clo+=lo-lo2;draw()},{passive:false});
+// meter
+const dial=document.getElementById('dial');let MAX=0.12,needle=null;const RANGES=[0.12,0.6,3,12,60];
+function drawDial(){let h='';const cx=150,cy=150,r=118;
+ const arc=(a0,a1,rr)=>{const p=a=>[cx+rr*Math.cos(a),cy+rr*Math.sin(a)];const[x0,y0]=p(a0),[x1,y1]=p(a1);return`M${x0} ${y0}A${rr} ${rr} 0 0 1 ${x1} ${y1}`};
+ h+=`<rect x="4" y="4" width="292" height="162" rx="12" fill="#f3efe2"/>`;
+ for(let k=0;k<24;k++){const v0=k/24*MAX,a0=Math.PI*(1+k/24),a1=Math.PI*(1+(k+1)/24);h+=`<path d="${arc(a0,a1,r-6)}" stroke="rgb(${col(v0+MAX/48)})" stroke-width="10" fill="none"/>`}
+ for(let k=0;k<=12;k++){const a=Math.PI*(1+k/12),big=k%2==0,r1=r-14,r2=r1-(big?12:6);h+=`<line x1="${cx+r1*Math.cos(a)}" y1="${cy+r1*Math.sin(a)}" x2="${cx+r2*Math.cos(a)}" y2="${cy+r2*Math.sin(a)}" stroke="#141414" stroke-width="${big?2:1}"/>`;if(big){const r3=r-42;h+=`<text x="${cx+r3*Math.cos(a)}" y="${cy+r3*Math.sin(a)+4}" font-family="Chakra Petch" font-size="12" text-anchor="middle" fill="#141414">${(k/12*MAX).toFixed(MAX<1?2:1)}</text>`}}
+ h+=`<text x="150" y="112" font-family="Chakra Petch" font-size="11" text-anchor="middle" fill="#555">μSv/h</text>`;
+ h+=`<g id="needle" style="transition:transform .25s linear;transform-origin:150px 150px"><line x1="150" y1="150" x2="40" y2="150" stroke="#e2231a" stroke-width="3" stroke-linecap="round"/></g><circle cx="150" cy="150" r="9" fill="#141414"/>`;
+ dial.innerHTML=h;needle=document.getElementById('needle')}
+drawDial();
+const valEl=document.getElementById('val'),cpmEl=document.getElementById('cpm'),whereEl=document.getElementById('where'),statusEl=document.getElementById('status');
+let target=null,shown=null;
+let posLabel='';
+function setPos(la,lo,label){pos=[la,lo];posLabel=label;const r=est(la,lo);target=r.v;if(shown===null)shown=r.v*0.6;
+ const n=r.near;whereEl.innerHTML='';const b=document.createElement('b');b.textContent=label;whereEl.append(b,document.createElement('br'),document.createTextNode(`いちばん近い観測データ:${n.s.p} ${n.s.n||'(代表値)'}(${n.d.toFixed(1)} km、${n.s.v} μSv/h)`+(r.far?' ※120km以上離れています':'')));drawOv()}
+let last=performance.now();
+function tick(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+ if(target!==null){shown+=(target-shown)*(1-Math.exp(-dt/0.8));
+  const want=RANGES.find(r=>shown<r*0.95)||RANGES[RANGES.length-1];if(want!==MAX){MAX=want;drawDial()}
+  valEl.textContent=shown<10?shown.toFixed(3):shown.toFixed(1);cpmEl.textContent=`約 ${Math.round(shown*150)} CPM`;
+  const f=Math.max(0,Math.min(1,shown/MAX));needle.style.transform=`rotate(${f*180}deg)`;
+  if(sound&&Math.random()<shown*150/60*dt)click()}
+ requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+// sound
+let sound=false,ac=null;
+function click(){if(!ac)return;const t=ac.currentTime,o=ac.createBufferSource(),b=ac.createBuffer(1,220,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<220;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/30);o.buffer=b;const g=ac.createGain();g.gain.value=.6;o.connect(g).connect(ac.destination);o.start(t)}
+const sndB=document.getElementById('snd');
+sndB.onclick=()=>{try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();sound=!sound;sndB.textContent=sound?'音 ON':'音 OFF';sndB.classList.toggle('on',sound);if(sound)click()}catch(e){statusEl.textContent='この画面では音を鳴らせません。'}};
+// demo walk
+let anim=null,watch=null;
+function stopAll(){if(anim){cancelAnimationFrame(anim);anim=null}if(watch!==null){if(NATIVE&&CAP.Plugins.Geolocation)CAP.Plugins.Geolocation.clearWatch({id:watch});else navigator.geolocation.clearWatch(watch);watch=null;gpsB.classList.remove('on')}document.querySelectorAll('[id^=demo]').forEach(b=>b.classList.remove('on'))}
+function walk(btn,a,b,na,nb,region){stopAll();btn.classList.add('on');document.querySelector(`[data-r=${region}]`).click();trail=[];const T=22000,t0=performance.now();
+ const step=now=>{const f=Math.min(1,(now-t0)/T);const la=a[0]+(b[0]-a[0])*f,lo=a[1]+(b[1]-a[1])*f;trail.push([la,lo]);setPos(la,lo,`${na} → ${nb} を移動中(${Math.round(f*100)}%)`);if(f<1)anim=requestAnimationFrame(step);else{anim=null;btn.classList.remove('on');setPos(la,lo,`${nb} に到着`)}};anim=requestAnimationFrame(step)}
+document.getElementById('demo1').onclick=e=>walk(e.currentTarget,[35.7067,139.6983],[36.1433,139.3964],'新宿','熊谷','kanto');
+document.getElementById('demo2').onclick=e=>walk(e.currentTarget,[37.7608,140.4747],[37.6792,140.7353],'福島市','飯舘村','fukushima');
+// gps
+const gpsB=document.getElementById('gps');
+function onFix(p){gpsB.classList.add('on');const{latitude:la,longitude:lo,accuracy:ac2}=p.coords;trail.push([la,lo]);if(trail.length===1){view.cla=la;view.clo=lo;view.span=1;drawHeat()}setPos(la,lo,'現在地(GPS)');statusEl.textContent=`GPS精度 約${Math.round(ac2)} m`}
+async function startNativeGps(){const G=CAP.Plugins.Geolocation;try{let s=await G.checkPermissions();if(s.location!=='granted')s=await G.requestPermissions({permissions:['location']});if(s.location!=='granted'){statusEl.textContent='位置情報の許可がありません。設定アプリで許可するか、地図のタップで試してください。';return}
+ statusEl.textContent='現在地を取得中…';trail=[];watch=await G.watchPosition({enableHighAccuracy:true,maximumAge:5000,timeout:20000},(p,err)=>{if(err||!p){statusEl.textContent='現在地を取得できませんでした。屋外で試してください。';return}onFix(p)});gpsB.classList.add('on')}catch(e){statusEl.textContent='GPSを使えませんでした。';watch=null}}
+gpsB.onclick=()=>{if(watch!==null){stopAll();statusEl.textContent='GPSを止めました。';return}stopAll();
+ if(NATIVE&&CAP.Plugins.Geolocation){startNativeGps();return}
+ if(!navigator.geolocation){statusEl.textContent='この画面ではGPSが使えません。地図のタップかデモで試してください。';return}
+ statusEl.textContent='現在地を取得中…';trail=[];
+ try{watch=navigator.geolocation.watchPosition(onFix,err=>{statusEl.textContent='GPSを使えませんでした('+(err.code===1?'許可されていないか、この画面では位置情報が無効です':'取得できませんでした')+')。地図のタップかデモで試してください。';stopAll()},{enableHighAccuracy:true,maximumAge:5000})}catch(e){statusEl.textContent='この画面ではGPSが使えません。';watch=null}};
+
+// ---- ads (Android app only; does nothing on the web) ----
+const ads=(()=>{
+ const TEST=true; // テスト広告。Playストア用ビルドでは自動で false に置き換わる(android.yml)
+ // isTesting:true のときはプラグインがGoogleのテスト広告IDに差し替える
+ const ID={banner:'ca-app-pub-3267026111299066/6729038681',reward:'ca-app-pub-3267026111299066/9242028099'};
+ const A=NATIVE&&CAP.Plugins.AdMob;const adst=document.getElementById('adst'),btn=document.getElementById('noads');
+ let rewardReady=false,ok=false;
+ const freeUntil=()=>+(store.get('gc-adfree')||0);const isFree=()=>Date.now()<freeUntil();
+ const fmt=ms=>{const d=new Date(ms);return`${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`};
+ function ui(){if(!A)return;btn.hidden=false;if(isFree()){adst.textContent=`広告なし:${fmt(freeUntil())} まで`;btn.textContent='広告を見て24時間延長'}else{adst.textContent='';btn.textContent='広告を見て24時間広告なし'}btn.disabled=!rewardReady;btn.style.opacity=rewardReady?1:.5}
+ async function banner(){if(!ok)return;if(isFree()){try{await A.removeBanner()}catch(e){}document.body.classList.remove('banner');return}
+  try{await A.showBanner({adId:ID.banner,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:TEST});document.body.classList.add('banner')}catch(e){}}
+ async function loadReward(){if(!ok)return;try{await A.prepareRewardVideoAd({adId:ID.reward,isTesting:TEST});rewardReady=true}catch(e){rewardReady=false}ui()}
+ async function init(){if(!A)return;
+  try{const info=await A.requestConsentInfo();if(info.isConsentFormAvailable&&info.status==='REQUIRED')await A.showConsentForm()}catch(e){}
+  try{await A.initialize({initializeForTesting:TEST});ok=true}catch(e){return}
+  A.addListener('bannerAdSizeChanged',s=>document.body.style.setProperty('--bh',(s&&s.height?s.height:56)+8+'px'));
+  A.addListener('onRewardedVideoAdReward',()=>{const base=Math.max(Date.now(),freeUntil());store.set('gc-adfree',String(base+24*3600e3));banner();ui()});
+  A.addListener('onRewardedVideoAdDismissed',()=>{rewardReady=false;loadReward()});
+  btn.onclick=async()=>{if(!rewardReady)return;try{await A.showRewardVideoAd()}catch(e){rewardReady=false;loadReward()}};
+  banner();loadReward();ui();setInterval(()=>{if(!isFree()&&!document.body.classList.contains('banner'))banner();ui()},60e3)}
+return{init};
+})();
+ads.init();
+setRegion('kanto');setPos(35.6812,139.7671,'東京駅');
+loadLive();setInterval(loadLive,10*60*1000);
+}
+</script>
+</body></html>

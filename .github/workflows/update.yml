@@ -1,0 +1,49 @@
+name: 最新の線量率を取り込んで公開
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # 15分ごと(GitHubの混雑で数分遅れることがあります)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 最新値を取得(失敗したら保存データのまま)
+        run: |
+          mkdir -p _site raw && cp -r site/. _site/
+          for t in 1 2 3 4 5 6 7; do
+            curl -sfL --retry 3 --retry-delay 5 -m 60 -A "Mozilla/5.0 (geiger-counter data relay)" \
+              "https://www.ramis.nra.go.jp/api/v1/map/map-means-data-public?data_type=$t" -o "raw/$t.json" || echo "type $t 取得失敗"
+            sleep 2
+          done
+          python3 scripts/compact.py _site/data.json raw/*.json || echo "変換に失敗。保存データを使います"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: 60日で定期実行が止まらないようにする(月1回)
+        if: github.event_name == 'schedule' && github.event.schedule == '*/15 * * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%d%H%M | cut -c1-4)" = "0100" ]; then
+            gh api -X PUT repos/${{ github.repository }}/actions/workflows/update.yml/enable && echo "keepalive ok"
+          fi
