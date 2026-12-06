@@ -31,7 +31,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      - name: Android SDKのライセンスに同意(ランナーに入っているSDKを使う)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: 画面ファイルをアプリに入れる
         run: |
           npm ci
