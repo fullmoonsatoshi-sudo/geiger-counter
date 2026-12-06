@@ -29,12 +29,11 @@ jobs:
         run: |
           mkdir -p _site raw && cp -r site/. _site/
           for t in 1 2 3 4 5 6 7; do
-            curl -sfL --retry 3 --retry-delay 5 -m 60 -A "Mozilla/5.0 (geiger-counter data relay)" \
+            curl -sfL --compressed --retry 3 --retry-delay 5 -m 60 -A "Mozilla/5.0 (geiger-counter data relay)" \
               "https://www.ramis.nra.go.jp/api/v1/map/map-means-data-public?data_type=$t" -o "raw/$t.json" || echo "type $t 取得失敗"
             sleep 2
           done
           wc -c raw/*.json || true
-          head -c 300 raw/1.json || true; echo
           python3 scripts/compact.py _site/data.json raw/*.json || echo "変換に失敗。保存データを使います"
       - uses: actions/upload-pages-artifact@v3
         with:
