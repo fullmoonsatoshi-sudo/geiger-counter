@@ -33,6 +33,8 @@ jobs:
               "https://www.ramis.nra.go.jp/api/v1/map/map-means-data-public?data_type=$t" -o "raw/$t.json" || echo "type $t 取得失敗"
             sleep 2
           done
+          wc -c raw/*.json || true
+          head -c 300 raw/1.json || true; echo
           python3 scripts/compact.py _site/data.json raw/*.json || echo "変換に失敗。保存データを使います"
       - uses: actions/upload-pages-artifact@v3
         with:
