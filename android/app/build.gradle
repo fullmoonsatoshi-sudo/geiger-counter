@@ -39,6 +39,9 @@ android {
         release {
             if (System.getenv("ANDROID_KEYSTORE_FILE")) {
                 signingConfig signingConfigs.release
+            } else if (System.getenv("SMOKE_DEBUG_SIGN")) {
+                // 起動確認(smoke.yml)専用:製品版と同じ設定のAPKをデバッグ鍵で署名して端末に入れる
+                signingConfig signingConfigs.debug
             }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
