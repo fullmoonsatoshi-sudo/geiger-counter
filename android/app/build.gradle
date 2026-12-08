@@ -43,7 +43,7 @@ android {
                 // 起動確認(smoke.yml)専用:製品版と同じ設定のAPKをデバッグ鍵で署名して端末に入れる
                 signingConfig signingConfigs.debug
             }
-            minifyEnabled true
+            minifyEnabled false // 難読化するとAdMob内部のWorkManager(Room)のクラスが消えて起動直後に落ちるため無効
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
