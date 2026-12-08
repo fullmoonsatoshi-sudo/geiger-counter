@@ -1,6 +1,6 @@
 {
   "appId": "io.github.fullmoonsatoshi.geigercounter",
-  "appName": "位置連動ガイガーカウンター",
+  "appName": "ガイガーカウンター",
   "webDir": "www",
   "android": {
     "allowMixedContent": false

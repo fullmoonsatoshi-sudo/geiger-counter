@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">位置連動ガイガーカウンター</string>
-    <string name="title_activity_main">位置連動ガイガーカウンター</string>
+    <string name="app_name">ガイガーカウンター</string>
+    <string name="title_activity_main">ガイガーカウンター</string>
     <string name="package_name">io.github.fullmoonsatoshi.geigercounter</string>
     <string name="custom_url_scheme">io.github.fullmoonsatoshi.geigercounter</string>
-    <!-- AdMob アプリID(位置連動ガイガーカウンター) -->
+    <!-- AdMob アプリID(ガイガーカウンター) -->
     <string name="admob_app_id">ca-app-pub-3267026111299066~1555109762</string>
 </resources>

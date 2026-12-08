@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>位置連動ガイガーカウンター</title>
+<title>ガイガーカウンター</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -51,21 +51,20 @@ body.banner{padding-bottom:var(--bh,64px)}
 @media(prefers-reduced-motion:reduce){.needle{transition:none}}
 </style></head><body>
 <div class="wrap">
-<h1>位置連動ガイガーカウンター</h1>
-<p class="sub">全国約5,000か所のモニタリングポストの値から、今いる場所の空間線量率を距離で補間して表示します。近い観測地点ほど強く効くので、移動すると値がなめらかに変わります。</p>
+<h1>ガイガーカウンター</h1>
 <div class="grid">
 <section class="dev" aria-label="計測器">
  <div class="brand"><span>SURVEY METER</span><svg class="trefoil" viewBox="-12 -12 24 24"><circle r="11.5" fill="#141414"/><g fill="#f2c200"><circle r="2.2"/><path id="bl" d="M3.2-5.5 A6.4 6.4 0 0 1 6.4 0 L 10 0 A10 10 0 0 0 5-8.7Z"/><use href="#bl" transform="rotate(120)"/><use href="#bl" transform="rotate(240)"/></g></svg></div>
  <div class="pan">
   <svg class="dial" id="dial" viewBox="0 0 300 170" role="img" aria-label="線量率メーター"></svg>
   <div class="lcd"><div><span class="big" id="val">--.---</span> <span class="unit">μSv/h</span></div><span class="cpm" id="cpm">約 -- CPM</span></div>
-  <div class="where" id="where">地図をタップするか、下のボタンで位置を選んでください。</div>
+  <div class="where" id="where">現在地を調べています…</div>
   <div class="btns">
-   <button id="gps">GPSで測る</button>
+   <button id="gps">現在地を測る</button>
+   <button id="track">GPSで追いかける</button>
    <button id="snd">音 OFF</button>
    <button id="demo1">デモ:新宿→熊谷</button>
    <button id="demo2">デモ:福島市→飯舘村</button>
-   <button id="noads" hidden>広告を見て24時間広告なし</button>
   </div>
   <div class="status" id="status"></div>
   <div class="status" id="dtime"></div>
@@ -80,6 +79,7 @@ body.banner{padding-bottom:var(--bh,64px)}
 </section>
 </div>
 <div class="note">
+<p><b>しくみ</b>:位置連動型のガイガーカウンターです。全国約5,000か所のモニタリングポストの値から、今いる場所の空間線量率を距離で補間して表示します。近い観測地点ほど強く効くので、移動すると値がなめらかに変わります。「GPSで追いかける」を使うと、移動に合わせて値が変わり続けます。</p>
 <p><b>データ</b>:原子力規制委員会「放射線モニタリング情報共有・公表システム(RAMIS)」の空間線量率。全国のモニタリングポストやリアルタイム線量計など約5,000か所の値を使います。公開サイト版では15分ごとに最新値を取り込み、開いている間も10分ごとに読み直します。取り込めないときは保存データ(2026年12月7日 午前7時10分ごろ、約10km四方ごとの代表値)を使います。2日以上更新のない地点は除いています。</p>
 <p><b>計算</b>:半径120km以内の近い順8地点を、距離の2乗に反比例する重みで平均(逆距離加重法)。観測地点から離れた場所や海上では誤差が大きくなります。</p>
 <p><b>単位</b>:空間線量率は μSv/h(機器によっては μGy/h、ガンマ線ではほぼ同じ数字)として表示しています。CPMは一般的なガイガー管で 1 μSv/h ≈ 150 CPM とした目安です。値が大きいときはメーターの目盛りが自動で切り替わります。</p>
@@ -189,47 +189,57 @@ const sndB=document.getElementById('snd');
 sndB.onclick=()=>{try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();sound=!sound;sndB.textContent=sound?'音 ON':'音 OFF';sndB.classList.toggle('on',sound);if(sound)click()}catch(e){statusEl.textContent='この画面では音を鳴らせません。'}};
 // demo walk
 let anim=null,watch=null;
-function stopAll(){if(anim){cancelAnimationFrame(anim);anim=null}if(watch!==null){if(NATIVE&&CAP.Plugins.Geolocation)CAP.Plugins.Geolocation.clearWatch({id:watch});else navigator.geolocation.clearWatch(watch);watch=null;gpsB.classList.remove('on')}document.querySelectorAll('[id^=demo]').forEach(b=>b.classList.remove('on'))}
+function stopAll(){if(anim){cancelAnimationFrame(anim);anim=null}if(watch!==null){if(NATIVE&&CAP.Plugins.Geolocation)CAP.Plugins.Geolocation.clearWatch({id:watch});else navigator.geolocation.clearWatch(watch);watch=null;trackB.classList.remove('on');if(typeof trackUi==='function')trackUi()}document.querySelectorAll('[id^=demo]').forEach(b=>b.classList.remove('on'))}
 function walk(btn,a,b,na,nb,region){stopAll();btn.classList.add('on');document.querySelector(`[data-r=${region}]`).click();trail=[];const T=22000,t0=performance.now();
  const step=now=>{const f=Math.min(1,(now-t0)/T);const la=a[0]+(b[0]-a[0])*f,lo=a[1]+(b[1]-a[1])*f;trail.push([la,lo]);setPos(la,lo,`${na} → ${nb} を移動中(${Math.round(f*100)}%)`);if(f<1)anim=requestAnimationFrame(step);else{anim=null;btn.classList.remove('on');setPos(la,lo,`${nb} に到着`)}};anim=requestAnimationFrame(step)}
 document.getElementById('demo1').onclick=e=>walk(e.currentTarget,[35.7067,139.6983],[36.1433,139.3964],'新宿','熊谷','kanto');
 document.getElementById('demo2').onclick=e=>walk(e.currentTarget,[37.7608,140.4747],[37.6792,140.7353],'福島市','飯舘村','fukushima');
-// gps
-const gpsB=document.getElementById('gps');
-function onFix(p){gpsB.classList.add('on');const{latitude:la,longitude:lo,accuracy:ac2}=p.coords;trail.push([la,lo]);if(trail.length===1){view.cla=la;view.clo=lo;view.span=1;drawHeat()}setPos(la,lo,'現在地(GPS)');statusEl.textContent=`GPS精度 約${Math.round(ac2)} m`}
-async function startNativeGps(){const G=CAP.Plugins.Geolocation;try{let s=await G.checkPermissions();if(s.location!=='granted')s=await G.requestPermissions({permissions:['location']});if(s.location!=='granted'){statusEl.textContent='位置情報の許可がありません。設定アプリで許可するか、地図のタップで試してください。';return}
- statusEl.textContent='現在地を取得中…';trail=[];watch=await G.watchPosition({enableHighAccuracy:true,maximumAge:5000,timeout:20000},(p,err)=>{if(err||!p){statusEl.textContent='現在地を取得できませんでした。屋外で試してください。';return}onFix(p)});gpsB.classList.add('on')}catch(e){statusEl.textContent='GPSを使えませんでした。';watch=null}}
-gpsB.onclick=()=>{if(watch!==null){stopAll();statusEl.textContent='GPSを止めました。';return}stopAll();
- if(NATIVE&&CAP.Plugins.Geolocation){startNativeGps();return}
- if(!navigator.geolocation){statusEl.textContent='この画面ではGPSが使えません。地図のタップかデモで試してください。';return}
- statusEl.textContent='現在地を取得中…';trail=[];
- try{watch=navigator.geolocation.watchPosition(onFix,err=>{statusEl.textContent='GPSを使えませんでした('+(err.code===1?'許可されていないか、この画面では位置情報が無効です':'取得できませんでした')+')。地図のタップかデモで試してください。';stopAll()},{enableHighAccuracy:true,maximumAge:5000})}catch(e){statusEl.textContent='この画面ではGPSが使えません。';watch=null}};
+// gps:「現在地を測る」は1回だけ測る(無料)。「GPSで追いかける」は移動に合わせて測り続ける(アプリでは広告を見ると24時間使える)
+const gpsB=document.getElementById('gps'),trackB=document.getElementById('track');
+function onFix(p,keep){const{latitude:la,longitude:lo,accuracy:ac2}=p.coords;if(keep)trail.push([la,lo]);else trail=[];if(!keep||trail.length===1){view.cla=la;view.clo=lo;view.span=1;drawHeat()}setPos(la,lo,keep?'現在地(GPSで追いかけ中)':'現在地(GPS)');statusEl.textContent=`GPS精度 約${Math.round(ac2)} m`}
+async function permOk(){if(!(NATIVE&&CAP.Plugins.Geolocation))return !!navigator.geolocation;const G=CAP.Plugins.Geolocation;try{let s=await G.checkPermissions();if(s.location!=='granted')s=await G.requestPermissions({permissions:['location']});if(s.location==='granted')return true}catch(e){}statusEl.textContent='位置情報の許可がありません。設定アプリで許可するか、地図のタップで試してください。';return false}
+async function measureOnce(){stopAll();if(!await permOk()){if(!pos)setPos(35.6812,139.7671,'東京駅(現在地を使えないため)');return}
+ statusEl.textContent='現在地を取得中…';gpsB.classList.add('on');
+ try{const p=NATIVE&&CAP.Plugins.Geolocation?await CAP.Plugins.Geolocation.getCurrentPosition({enableHighAccuracy:true,maximumAge:60000,timeout:20000}):await new Promise((ok,ng)=>navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:true,maximumAge:60000,timeout:20000}));onFix(p,false)}
+ catch(e){statusEl.textContent='現在地を取得できませんでした。屋外で試すか、地図をタップしてください。';if(!pos)setPos(35.6812,139.7671,'東京駅(現在地を使えないため)')}
+ gpsB.classList.remove('on')}
+async function startTrack(){stopAll();if(!await permOk())return;statusEl.textContent='現在地を取得中…';trail=[];
+ try{if(NATIVE&&CAP.Plugins.Geolocation){watch=await CAP.Plugins.Geolocation.watchPosition({enableHighAccuracy:true,maximumAge:5000,timeout:20000},(p,err)=>{if(err||!p){statusEl.textContent='現在地を取得できませんでした。屋外で試してください。';return}onFix(p,true)})}
+  else watch=navigator.geolocation.watchPosition(p=>onFix(p,true),err=>{statusEl.textContent='GPSを使えませんでした。地図のタップかデモで試してください。';stopAll()},{enableHighAccuracy:true,maximumAge:5000});
+  trackB.classList.add('on');trackUi()}catch(e){statusEl.textContent='GPSを使えませんでした。';watch=null}}
+gpsB.onclick=measureOnce;
+trackB.onclick=()=>{if(watch!==null){stopAll();statusEl.textContent='追いかけを止めました。';trackUi();return}if(!ads.unlocked()){ads.watchForUnlock();return}startTrack()};
+function trackUi(){if(watch!==null){trackB.textContent='追いかけを止める';return}trackB.textContent=ads.unlocked()?'GPSで追いかける':'広告を見てGPSで追いかける(24時間)'}
 
 // ---- ads (Android app only; does nothing on the web) ----
+// リワード広告を見ると24時間「GPSで追いかける」が使えて、同じ24時間は広告も出ない(見るたびに24時間延長)
 const ads=(()=>{
  const TEST=true; // テスト広告。Playストア用ビルドでは自動で false に置き換わる(android.yml)
  // isTesting:true のときはプラグインがGoogleのテスト広告IDに差し替える
  const ID={banner:'ca-app-pub-3267026111299066/6729038681',reward:'ca-app-pub-3267026111299066/9242028099'};
- const A=NATIVE&&CAP.Plugins.AdMob;const adst=document.getElementById('adst'),btn=document.getElementById('noads');
- let rewardReady=false,ok=false;
+ const A=NATIVE&&CAP.Plugins.AdMob;const adst=document.getElementById('adst');
+ let rewardReady=false,ok=false,startAfter=false;
  const freeUntil=()=>+(store.get('gc-adfree')||0);const isFree=()=>Date.now()<freeUntil();
  const fmt=ms=>{const d=new Date(ms);return`${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`};
- function ui(){if(!A)return;btn.hidden=false;if(isFree()){adst.textContent=`広告なし:${fmt(freeUntil())} まで`;btn.textContent='広告を見て24時間延長'}else{adst.textContent='';btn.textContent='広告を見て24時間広告なし'}btn.disabled=!rewardReady;btn.style.opacity=rewardReady?1:.5}
+ function ui(){if(!A)return;adst.textContent=isFree()?`GPS追いかけ・広告なし:${fmt(freeUntil())} まで`:'';trackUi()}
  async function banner(){if(!ok)return;if(isFree()){try{await A.removeBanner()}catch(e){}document.body.classList.remove('banner');return}
   try{await A.showBanner({adId:ID.banner,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:TEST});document.body.classList.add('banner')}catch(e){}}
- async function loadReward(){if(!ok)return;try{await A.prepareRewardVideoAd({adId:ID.reward,isTesting:TEST});rewardReady=true}catch(e){rewardReady=false}ui()}
+ async function loadReward(){if(!ok)return;try{await A.prepareRewardVideoAd({adId:ID.reward,isTesting:TEST});rewardReady=true}catch(e){rewardReady=false}}
+ async function watchForUnlock(){if(!A)return;if(!ok||!rewardReady){statusEl.textContent='広告を読み込み中です。少し待ってからもう一度押してください。';loadReward();return}
+  startAfter=true;try{await A.showRewardVideoAd()}catch(e){startAfter=false;rewardReady=false;statusEl.textContent='広告を表示できませんでした。少し待ってからもう一度押してください。';loadReward()}}
  async function init(){if(!A)return;
   try{const info=await A.requestConsentInfo();if(info.isConsentFormAvailable&&info.status==='REQUIRED')await A.showConsentForm()}catch(e){}
   try{await A.initialize({initializeForTesting:TEST});ok=true}catch(e){return}
   A.addListener('bannerAdSizeChanged',s=>document.body.style.setProperty('--bh',(s&&s.height?s.height:56)+8+'px'));
   A.addListener('onRewardedVideoAdReward',()=>{const base=Math.max(Date.now(),freeUntil());store.set('gc-adfree',String(base+24*3600e3));banner();ui()});
-  A.addListener('onRewardedVideoAdDismissed',()=>{rewardReady=false;loadReward()});
-  btn.onclick=async()=>{if(!rewardReady)return;try{await A.showRewardVideoAd()}catch(e){rewardReady=false;loadReward()}};
-  banner();loadReward();ui();setInterval(()=>{if(!isFree()&&!document.body.classList.contains('banner'))banner();ui()},60e3)}
-return{init};
+  A.addListener('onRewardedVideoAdDismissed',()=>{rewardReady=false;loadReward();if(startAfter&&isFree())startTrack();startAfter=false;ui()});
+  banner();loadReward();ui();setInterval(()=>{if(!isFree()){if(watch!==null&&trackB.classList.contains('on')){stopAll();statusEl.textContent='GPS追いかけの24時間が終わりました。'}if(!document.body.classList.contains('banner'))banner()}ui()},60e3)}
+ // ウェブ版(広告なし)では追いかけを自由に使える
+ return{init,watchForUnlock,unlocked:()=>!A||isFree()};
 })();
 ads.init();
-setRegion('kanto');setPos(35.6812,139.7671,'東京駅');
+setRegion('kanto');trackUi();
+if(NATIVE)measureOnce();else setPos(35.6812,139.7671,'東京駅');
 loadLive();setInterval(loadLive,10*60*1000);
 }
 </script>
